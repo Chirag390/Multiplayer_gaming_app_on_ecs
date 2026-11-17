@@ -1,0 +1,249 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/saira/wdth.css';
+@import '@fontsource/saira-stencil-one/latin-400.css';
+
+/*
+  Design tokens. The site is the hangar around the arena, so its colours come
+  from the game and each one means the same thing everywhere:
+    ion    = you, and the action that moves you forward
+    danger = opponents, damage, destructive actions
+    volt   = score, time and hazard markings
+  Steel blues carry everything else. Nothing is coloured for decoration.
+*/
+@theme {
+  --color-night: #070b14;
+  --color-hull: #0e1626;
+  --color-plate: #152036;
+  --color-seam: #22314d;
+  --color-ink: #e8eefc;
+  --color-mute: #8b9ab8;
+  --color-ion: #36e2ff;
+  --color-danger: #ff4766;
+  --color-volt: #ffc53d;
+  --color-repair: #5dff9a;
+  --color-shield: #59b6ff;
+  --color-spread: #ff5ad8;
+
+  --font-sans: 'Saira Variable', 'Saira', ui-sans-serif, system-ui, sans-serif;
+  --font-stencil: 'Saira Stencil One', 'Saira Variable', ui-sans-serif, sans-serif;
+
+  --animate-count: count-pop 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-callout: callout 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-feed: feed-in 0.25s ease-out both;
+
+  @keyframes count-pop {
+    0% { transform: scale(1.8); opacity: 0; }
+    20% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(0.94); opacity: 0.15; }
+  }
+  @keyframes callout {
+    0% { transform: translateY(10px) scale(0.92); opacity: 0; }
+    12% { transform: translateY(0) scale(1); opacity: 1; }
+    80% { opacity: 1; }
+    100% { transform: translateY(-8px); opacity: 0; }
+  }
+  @keyframes rise {
+    from { transform: translateY(14px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes feed-in {
+    from { transform: translateX(16px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-night);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    font-stretch: 100%;
+    color: var(--color-ink);
+    line-height: 1.55;
+    background-color: var(--color-night);
+    /* Deck plates: the arena floor, very faint, under every page. */
+    background-image:
+      linear-gradient(to right, rgb(34 49 77 / 0.22) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(34 49 77 / 0.22) 1px, transparent 1px);
+    background-size: 100px 100px;
+    background-attachment: fixed;
+  }
+  h1, h2, h3 {
+    font-stretch: 78%;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-volt);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--color-ion);
+    color: var(--color-night);
+  }
+}
+
+@layer components {
+  .stencil {
+    font-family: var(--font-stencil);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 0.95;
+  }
+  .condensed { font-stretch: 78%; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* Armour plate: a panel with one cut corner. */
+  .plate {
+    position: relative;
+    background: linear-gradient(180deg, rgb(21 32 54 / 0.92), rgb(14 22 38 / 0.94));
+    border: 1px solid var(--color-seam);
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  }
+  /* The cut corner gets its own edge line so the border reads as continuous. */
+  .plate::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 26px;
+    height: 26px;
+    background: linear-gradient(225deg, transparent 12.5px, var(--color-seam) 12.5px, var(--color-seam) 14px, transparent 14px);
+    pointer-events: none;
+  }
+  .plate-quiet {
+    background: rgb(14 22 38 / 0.7);
+    border: 1px solid rgb(34 49 77 / 0.7);
+    border-radius: 4px;
+  }
+
+  /* Hazard tape: used once per screen at most, where something important starts. */
+  .hazard {
+    background: repeating-linear-gradient(-45deg, var(--color-volt) 0 10px, transparent 10px 20px);
+    opacity: 0.85;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 2.875rem;
+    padding: 0.55rem 1.4rem;
+    font-weight: 650;
+    font-stretch: 88%;
+    font-size: 1.0625rem;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 140ms, color 140ms, border-color 140ms, transform 80ms, box-shadow 140ms;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { cursor: not-allowed; opacity: 0.45; }
+
+  .btn-primary {
+    background: var(--color-ion);
+    color: var(--color-night);
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+    box-shadow: 0 0 0 0 rgb(54 226 255 / 0);
+  }
+  .btn-primary:hover:not(:disabled) { background: #8ff0ff; }
+  /* clip-path would cut off a normal outline, so the focus ring is drawn inside. */
+  .btn-primary:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 3px var(--color-night), inset 0 0 0 5px var(--color-volt);
+  }
+  .btn-big { min-height: 3.5rem; padding-inline: 2.2rem; font-size: 1.25rem; }
+
+  .btn-steel {
+    border: 1px solid var(--color-seam);
+    background: rgb(21 32 54 / 0.8);
+    color: var(--color-ink);
+    border-radius: 3px;
+  }
+  .btn-steel:hover:not(:disabled) { border-color: var(--color-ion); color: var(--color-ion); }
+
+  .btn-danger {
+    border: 1px solid rgb(255 71 102 / 0.55);
+    border-radius: 3px;
+    color: var(--color-danger);
+    background: transparent;
+  }
+  .btn-danger:hover:not(:disabled) { background: var(--color-danger); color: var(--color-night); }
+
+  .input {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.6rem 0.85rem;
+    background: rgb(7 11 20 / 0.85);
+    border: 1px solid var(--color-seam);
+    border-radius: 3px;
+    color: var(--color-ink);
+    font-size: 1rem;
+  }
+  .input::placeholder { color: rgb(139 154 184 / 0.7); }
+  .input:focus-visible {
+    outline: none;
+    border-color: var(--color-ion);
+    box-shadow: 0 0 0 1px var(--color-ion), 0 0 22px rgb(54 226 255 / 0.18);
+  }
+  .input[aria-invalid='true'] { border-color: var(--color-danger); }
+
+  .link {
+    color: var(--color-ion);
+    text-decoration: underline;
+    text-decoration-color: rgb(54 226 255 / 0.4);
+    text-underline-offset: 3px;
+  }
+  .link:hover { text-decoration-color: var(--color-ion); }
+
+  .table-grid th {
+    font-weight: 500;
+    color: var(--color-mute);
+    text-align: left;
+    padding: 0.6rem 0.85rem;
+    border-bottom: 1px solid var(--color-seam);
+    white-space: nowrap;
+    font-size: 0.875rem;
+  }
+  .table-grid td {
+    padding: 0.7rem 0.85rem;
+    border-bottom: 1px solid rgb(34 49 77 / 0.55);
+  }
+  .table-grid tbody tr { transition: background-color 120ms; }
+  .table-grid tbody tr:hover { background: rgb(54 226 255 / 0.04); }
+  .table-grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .table-compact th,
+  .table-compact td { padding: 0.4rem 0.5rem; }
+
+  kbd.key {
+    display: inline-flex;
+    min-width: 2.1rem;
+    height: 2.1rem;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--color-seam);
+    border-bottom-width: 3px;
+    border-radius: 4px;
+    background: var(--color-night);
+    font-family: var(--font-sans);
+    font-weight: 650;
+    font-size: 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

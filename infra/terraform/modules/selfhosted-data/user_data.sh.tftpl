@@ -1,0 +1,56 @@
+#!/bin/bash
+# Runs once, at first boot, as root (cloud-init). Prepares the data volume and starts
+# PostgreSQL and Redis in Docker. Both containers restart by themselves after a reboot or a
+# recovery onto new hardware, and their data lives on the separate EBS volume.
+set -euxo pipefail
+exec > >(tee -a /var/log/neon-data-setup.log) 2>&1
+
+dnf install -y docker openssl
+systemctl enable --now docker
+
+# ---- the data volume ----
+# On current instance types EBS volumes appear as NVMe devices; find ours by its volume id.
+volume_link="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id_nodash}"
+for _ in $(seq 1 60); do [ -e "$volume_link" ] && break; sleep 5; done
+device="$(readlink -f "$volume_link")"
+# Format only a brand-new, empty volume. A volume that already holds data (an instance that
+# was replaced) is mounted as it is.
+if ! blkid "$device" >/dev/null 2>&1; then
+  mkfs.xfs "$device"
+fi
+mkdir -p /data
+uuid="$(blkid -s UUID -o value "$device")"
+grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /data xfs defaults,nofail 0 2" >> /etc/fstab
+mount -a
+mkdir -p /data/postgres /data/redis /data/pg-certs
+
+# ---- PostgreSQL TLS (self-signed: traffic is encrypted; clients use sslmode=no-verify) ----
+if [ ! -f /data/pg-certs/server.key ]; then
+  openssl req -new -x509 -days 3650 -nodes -subj "/CN=${name}-data" \
+    -keyout /data/pg-certs/server.key -out /data/pg-certs/server.crt
+fi
+chown -R 70:70 /data/pg-certs /data/postgres   # uid 70 = postgres in the alpine image
+chmod 600 /data/pg-certs/server.key
+
+docker network inspect neon-data >/dev/null 2>&1 || docker network create neon-data
+
+docker rm -f neon-postgres neon-redis >/dev/null 2>&1 || true
+
+docker run -d --name neon-postgres --restart unless-stopped --network neon-data \
+  -p 5432:5432 \
+  -e POSTGRES_DB='${db_name}' \
+  -e POSTGRES_USER='${db_username}' \
+  -e POSTGRES_PASSWORD='${db_password}' \
+  -v /data/postgres:/var/lib/postgresql/data \
+  -v /data/pg-certs:/certs:ro \
+  postgres:16-alpine \
+  -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/certs/server.key \
+  -c log_min_duration_statement=500
+
+docker run -d --name neon-redis --restart unless-stopped --network neon-data \
+  -p 6379:6379 \
+  -v /data/redis:/data \
+  redis:7-alpine \
+  redis-server --requirepass '${redis_password}' --save '' --appendonly no
+
+echo "neon data host ready"

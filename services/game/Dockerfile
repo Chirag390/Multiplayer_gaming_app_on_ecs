@@ -1,0 +1,48 @@
+# Game service image. Build from the repository root (the npm workspace needs the shared package):
+#   docker build -f services/game/Dockerfile -t neon-arena/game .
+#
+# Three stages, so the final image holds only what runs in production:
+#   build      all dependencies, typecheck, bundle to dist/ with esbuild
+#   prod-deps  production dependencies only (no TypeScript, test tools or esbuild)
+#   runtime    node, prod node_modules and the bundle. Runs as a non-root user.
+
+FROM node:22-alpine AS build
+WORKDIR /repo
+# Package manifests first: this layer (the slow npm ci) is reused until a dependency changes.
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY services/game/package.json services/game/
+RUN npm ci --workspace @neon-arena/game --include-workspace-root --no-audit --no-fund
+COPY packages/shared packages/shared
+COPY services/game services/game
+RUN npm run build --workspace @neon-arena/game
+
+FROM node:22-alpine AS prod-deps
+WORKDIR /repo
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY services/game/package.json services/game/
+RUN npm ci --workspace @neon-arena/game --omit=dev --no-audit --no-fund
+
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production \
+    GAME_PORT=3001
+WORKDIR /app
+# The bundle is ESM: package.json ("type": "module") tells Node to load dist/*.js as ES modules.
+COPY services/game/package.json ./package.json
+COPY --from=prod-deps /repo/node_modules ./node_modules
+COPY --from=build /repo/services/game/dist ./dist
+# Amazon RDS certificate authorities, so connections to RDS are encrypted AND the server is
+# verified (sslmode=verify-full in DATABASE_URL). A public file, not a secret.
+# (The folder is created first: ADD --chmod would otherwise apply 0644 to a folder it creates,
+# and the non-root user could not open it.)
+ARG RDS_CA_URL=https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+RUN mkdir -p /app/certs
+ADD --chmod=0644 ${RDS_CA_URL} /app/certs/rds-global-bundle.pem
+# The official image ships an unprivileged "node" user. Nothing in /app is writable by it.
+USER node
+EXPOSE 3001
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# ECS gives this container stopTimeout=120 s after SIGTERM to end games and store results.
+CMD ["node", "--enable-source-maps", "dist/index.js"]

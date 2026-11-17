@@ -1,0 +1,108 @@
+// Neon Arena production pipeline (Phase 10): promote a tested image tag to prod.
+//
+// Nothing is built here. The dev pipeline (ci/Jenkinsfile) already tested, scanned and ran the
+// images; this job deploys exactly those images to production, after a human approves.
+//
+// Jenkins setup: a second Pipeline job, Script Path ci/Jenkinsfile.prod, and a credential
+// "aws-neon-arena-prod" (Username with password = the neon-arena-prod-jenkins access key).
+
+def withAws(Closure body) {
+    if (params.AWS_CREDENTIALS_ID?.trim()) {
+        withCredentials([usernamePassword(credentialsId: params.AWS_CREDENTIALS_ID.trim(),
+                                          usernameVariable: 'AWS_ACCESS_KEY_ID',
+                                          passwordVariable: 'AWS_SECRET_ACCESS_KEY')]) {
+            body()
+        }
+    } else {
+        body()
+    }
+}
+
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '50'))
+        disableConcurrentBuilds()
+        timeout(time: 90, unit: 'MINUTES')
+    }
+
+    parameters {
+        string(name: 'IMAGE_TAG', defaultValue: '',
+               description: 'Tag to promote: one the dev pipeline built and deployed (in the dev build name). Also used to roll back: enter an older tag.')
+        string(name: 'AWS_REGION', defaultValue: 'ap-south-1', description: 'AWS region')
+        string(name: 'AWS_CREDENTIALS_ID', defaultValue: 'aws-neon-arena-prod',
+               description: 'Jenkins credential for the prod deploy user. Empty = agent instance role')
+    }
+
+    environment {
+        PROJECT    = 'neon-arena'
+        DEPLOY_ENV = 'prod'
+        AWS_REGION = "${params.AWS_REGION}"
+    }
+
+    stages {
+        stage('Prepare') {
+            steps {
+                script {
+                    if (!params.IMAGE_TAG?.trim()) {
+                        error('Set IMAGE_TAG to a tag that is running in dev.')
+                    }
+                    env.IMAGE_TAG = params.IMAGE_TAG.trim()
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} prod ${env.IMAGE_TAG}"
+                }
+                withAws {
+                    sh 'bash ci/scripts/preflight.sh'
+                    sh 'bash ci/scripts/verify-images.sh'
+                }
+            }
+        }
+
+        stage('Approval') {
+            steps {
+                // A person confirms before production changes. The build waits here, for up to 30 minutes.
+                timeout(time: 30, unit: 'MINUTES') {
+                    input message: "Deploy ${env.IMAGE_TAG} to PRODUCTION?", ok: 'Deploy to prod'
+                }
+            }
+        }
+
+        stage('Backup database') {
+            // An RDS snapshot before anything changes: a bad migration can be undone.
+            steps { withAws { sh 'bash ci/scripts/backup-db.sh' } }
+        }
+
+        stage('Migrate database') {
+            steps { withAws { sh 'bash ci/scripts/migrate.sh' } }
+        }
+
+        stage('Blue-green deploy') {
+            steps { withAws { sh 'bash ci/scripts/deploy-bluegreen.sh' } }
+        }
+
+        stage('Publish web') {
+            steps { withAws { sh 'bash ci/scripts/publish-web.sh' } }
+        }
+
+        stage('Smoke test') {
+            steps { withAws { sh 'bash ci/scripts/smoke-test.sh' } }
+        }
+    }
+
+    post {
+        success {
+            echo "Production is running ${env.IMAGE_TAG}."
+        }
+        failure {
+            echo 'Production deployment failed. CodeDeploy keeps or restores the previous version (blue).'
+        }
+        always {
+            sh '''
+                for registry in $(jq -r '.auths // {} | keys[]' "$HOME/.docker/config.json" 2>/dev/null | grep '\\\\.dkr\\\\.ecr\\\\.'); do
+                    docker logout "$registry" >/dev/null 2>&1 || true
+                done
+                rm -rf web-dist
+            '''
+        }
+    }
+}

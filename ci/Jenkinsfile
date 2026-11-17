@@ -1,0 +1,138 @@
+// Neon Arena delivery pipeline: test -> build -> scan -> push -> migrate -> deploy -> publish -> verify.
+//
+// Every stage runs one script from ci/scripts/, so each step can also be run by hand
+// (the Phase 8 manual deployment) and the pipeline stays readable.
+//
+// Jenkins setup (ci/README.md):
+//   - Pipeline job, "Pipeline script from SCM", Script Path: ci/Jenkinsfile
+//   - Credential "aws-neon-arena-dev" of kind "Username with password":
+//       username = AWS access key id, password = secret access key  (the neon-arena-dev-jenkins IAM user)
+//   - Agent: Linux with docker, aws CLI v2, jq, git, curl, bash 4+
+
+def withAws(Closure body) {
+    // Empty credential id: use the agent's own IAM role (an EC2 instance profile) instead of keys.
+    if (params.AWS_CREDENTIALS_ID?.trim()) {
+        withCredentials([usernamePassword(credentialsId: params.AWS_CREDENTIALS_ID.trim(),
+                                          usernameVariable: 'AWS_ACCESS_KEY_ID',
+                                          passwordVariable: 'AWS_SECRET_ACCESS_KEY')]) {
+            body()
+        }
+    } else {
+        body()
+    }
+}
+
+def isRollback() {
+    return params.ROLLBACK_TO_TAG?.trim() as boolean
+}
+
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()          // two deployments of one environment must never overlap
+        timeout(time: 60, unit: 'MINUTES')
+    }
+
+    parameters {
+        choice(name: 'DEPLOY_ENV', choices: ['dev'], description: 'Environment to deploy (prod arrives in Phase 10)')
+        string(name: 'AWS_REGION', defaultValue: 'ap-south-1', description: 'AWS region of the environment')
+        string(name: 'AWS_CREDENTIALS_ID', defaultValue: 'aws-neon-arena-dev',
+               description: 'Jenkins credential (Username with password = access key id / secret). Empty = use the agent instance role')
+        string(name: 'ROLLBACK_TO_TAG', defaultValue: '',
+               description: 'Rollback: redeploy an image tag already in ECR (a previous commit SHA). Skips test, build, scan and push.')
+        booleanParam(name: 'RUN_TESTS', defaultValue: true, description: 'Lint, typecheck, tests and npm audit before building')
+        booleanParam(name: 'RUN_SONAR', defaultValue: false, description: 'SonarQube analysis (needs SONAR_HOST_URL and the sonarqube-token credential)')
+    }
+
+    environment {
+        PROJECT    = 'neon-arena'
+        DEPLOY_ENV = "${params.DEPLOY_ENV}"
+        AWS_REGION = "${params.AWS_REGION}"
+    }
+
+    stages {
+        stage('Prepare') {
+            steps {
+                script {
+                    env.IMAGE_TAG = isRollback() ? params.ROLLBACK_TO_TAG.trim()
+                                                 : sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.DEPLOY_ENV} ${env.IMAGE_TAG}${isRollback() ? ' (rollback)' : ''}"
+                }
+                withAws { sh 'bash ci/scripts/preflight.sh' }
+            }
+        }
+
+        stage('Test') {
+            when { expression { params.RUN_TESTS && !isRollback() } }
+            steps { sh 'bash ci/scripts/test.sh' }
+        }
+
+        stage('SonarQube') {
+            when { expression { params.RUN_SONAR && !isRollback() } }
+            steps {
+                withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
+                    sh 'bash ci/scripts/sonar.sh'
+                }
+            }
+        }
+
+        stage('Build images') {
+            when { expression { !isRollback() } }
+            steps { withAws { sh 'bash ci/scripts/build-images.sh' } }
+        }
+
+        stage('Scan images') {
+            when { expression { !isRollback() } }
+            steps { withAws { sh 'bash ci/scripts/scan-images.sh' } }
+        }
+
+        stage('Push to ECR') {
+            when { expression { !isRollback() } }
+            steps { withAws { sh 'bash ci/scripts/push-images.sh' } }
+        }
+
+        stage('Backup database') {
+            // A snapshot (RDS) or pg_dump to S3 (self-hosted) before migrations: a bad migration can be undone.
+            when { expression { !isRollback() } }
+            steps { withAws { sh 'bash ci/scripts/backup-db.sh' } }
+        }
+
+        stage('Migrate database') {
+            when { expression { !isRollback() } }   // migrations are forward-only; an older image has nothing to apply
+            steps { withAws { sh 'bash ci/scripts/migrate.sh' } }
+        }
+
+        stage('Deploy to ECS') {
+            steps { withAws { sh 'bash ci/scripts/deploy-services.sh' } }
+        }
+
+        stage('Publish web') {
+            steps { withAws { sh 'bash ci/scripts/publish-web.sh' } }
+        }
+
+        stage('Smoke test') {
+            steps { withAws { sh 'bash ci/scripts/smoke-test.sh' } }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployed ${env.IMAGE_TAG} to ${env.DEPLOY_ENV}. To roll back later, run this job with ROLLBACK_TO_TAG set to the previous tag."
+        }
+        failure {
+            echo 'Deployment failed. A failure before "Deploy to ECS" changed nothing that players see; ' +
+                 'a failed ECS rollout is rolled back automatically by the circuit breaker.'
+        }
+        always {
+            // Do not leave registry credentials or gigabytes of images on the agent.
+            sh '''
+                for registry in $(jq -r '.auths // {} | keys[]' "$HOME/.docker/config.json" 2>/dev/null | grep '\\.dkr\\.ecr\\.'); do
+                    docker logout "$registry" >/dev/null 2>&1 || true
+                done
+                docker image prune -f --filter "until=24h" >/dev/null 2>&1 || true
+            '''
+        }
+    }
+}

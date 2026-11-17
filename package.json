@@ -1,0 +1,35 @@
+{
+  "name": "neon-arena",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Real-time multiplayer browser game with a production AWS DevOps setup",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @neon-arena/web",
+    "dev:web": "npm run dev -w @neon-arena/web",
+    "dev:api": "npm run dev -w @neon-arena/api",
+    "dev:game": "npm run dev -w @neon-arena/game",
+    "build": "npm run build --workspaces --if-present",
+    "build:web": "npm run build -w @neon-arena/web",
+    "build:api": "npm run build -w @neon-arena/api",
+    "build:game": "npm run build -w @neon-arena/game",
+    "start:api": "npm run start -w @neon-arena/api",
+    "start:game": "npm run start -w @neon-arena/game",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
+    "db:down": "docker compose -f docker-compose.dev.yml down",
+    "db:logs": "docker compose -f docker-compose.dev.yml logs -f",
+    "migrate": "npm run migrate -w @neon-arena/api",
+    "preview": "npm run preview -w @neon-arena/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:pg": "npm run test:pg -w @neon-arena/api && npm run test:pg -w @neon-arena/game"
+  }
+}

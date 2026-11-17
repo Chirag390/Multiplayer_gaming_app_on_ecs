@@ -1,0 +1,8 @@
+# Force LF everywhere. On Windows, CRLF line endings inside shell scripts and
+# Dockerfile entrypoints break Linux containers with "exec format error" or
+# "\r: command not found". This file prevents that class of bug.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

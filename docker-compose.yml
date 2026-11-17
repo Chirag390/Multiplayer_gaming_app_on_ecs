@@ -1,0 +1,116 @@
+# The whole platform in containers, as close to AWS as one machine allows:
+#
+#   web (Nginx :8080)  ->  api :3000, game :3001   (Nginx plays CloudFront + ALB)
+#   api, game          ->  postgres, redis         (on a private network, no published ports)
+#   migrate            runs once, before api and game start (the ECS migration task, ADR 0008)
+#
+#   Copy-Item .env.example .env     then set JWT_ACCESS_SECRET (32+ characters)
+#   docker compose up --build -d
+#   open http://localhost:8080
+#
+# The services run with NODE_ENV=production: the same images, settings and checks as AWS.
+
+name: neon-arena
+
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env (32+ characters)}
+  DATA_STORE: postgres
+  DATABASE_URL: postgres://${POSTGRES_USER:-neon}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-neon_arena}
+  REDIS_URL: redis://redis:6379
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-neon_arena}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    image: neon-arena/api:local
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    command: ["node", "dist/migrate.js"]
+    environment: *app-env
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: neon-arena/api:local
+    environment:
+      <<: *app-env
+      TRUST_PROXY: "1"   # one proxy (Nginx) in front; 2 in AWS (CloudFront + ALB)
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  game:
+    image: neon-arena/game:local
+    build:
+      context: .
+      dockerfile: services/game/Dockerfile
+    environment:
+      <<: *app-env
+      MATCH_DURATION_SECONDS: ${MATCH_DURATION_SECONDS:-180}
+      MATCH_COUNTDOWN_SECONDS: ${MATCH_COUNTDOWN_SECONDS:-5}
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # Time to end running games and store their results after SIGTERM (120 s in ECS).
+    stop_grace_period: 60s
+
+  web:
+    image: neon-arena/web:local
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "8080:8080"
+    networks: [backend]
+    depends_on:
+      api:
+        condition: service_healthy
+      game:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  backend: {}
+
+volumes:
+  pgdata: {}

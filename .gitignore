@@ -1,0 +1,40 @@
+# dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# environment and secrets - never commit real values
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+backend.hcl
+crash.log
+*.auto.tfvars
+terraform.tfvars
+!example.tfvars
+
+# pipeline scratch
+web-dist/
+
+# tooling
+.scannerwork/
+trivy-report*
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

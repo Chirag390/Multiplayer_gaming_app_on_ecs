@@ -1,0 +1,46 @@
+# Local databases for development: PostgreSQL and Redis only.
+# The API, the game server and the web app run with npm on your machine and connect to these.
+# (Phase 6 adds docker-compose.yml, which runs the whole stack in containers.)
+#
+#   npm run db:up      start both, in the background
+#   npm run db:down    stop them; the data stays in the named volumes
+#   docker compose -f docker-compose.dev.yml down -v    stop and DELETE all local data
+#
+# The credentials below are for this machine only. The ports are published on 127.0.0.1,
+# so nothing else on your network can reach these databases.
+
+name: neon-arena-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: neon
+      POSTGRES_PASSWORD: neon-local-only
+      POSTGRES_DB: neon_arena
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Runs once, when the volume is first created: makes the separate test database.
+      - ./docker/postgres/01-test-database.sql:/docker-entrypoint-initdb.d/01-test-database.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neon -d neon_arena"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # No persistence: everything in Redis can be rebuilt or may be lost (docs/03-data-model.md).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

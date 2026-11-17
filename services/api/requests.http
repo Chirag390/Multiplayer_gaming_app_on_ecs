@@ -1,0 +1,99 @@
+# Try the API from VS Code with the "REST Client" extension (humao.rest-client):
+# start the API (npm run dev:api), then click "Send Request" above any request.
+# Requests are meant to be sent top to bottom the first time.
+
+@base = http://localhost:3000
+@api = {{base}}/api/v1
+
+### Liveness: is the process up?
+GET {{base}}/health
+
+### Readiness: are its dependencies reachable?
+GET {{base}}/ready
+
+### Register. The response sets the refresh cookie; REST Client keeps cookies for later requests.
+# @name register
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "vex",
+  "email": "vex@example.com",
+  "password": "correct-horse-battery"
+}
+
+### Log in (use this instead of register after the first run, until the API restarts)
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "vex",
+  "password": "correct-horse-battery"
+}
+
+### The access token from whichever of the two you sent last
+@token = {{login.response.body.accessToken}}
+
+### Own profile (needs the token)
+GET {{api}}/users/me
+Authorization: Bearer {{token}}
+
+### The same request with no token: 401 in the contract's error shape
+GET {{api}}/users/me
+
+### Update the profile
+PATCH {{api}}/users/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "Vex Prime",
+  "avatarColor": "#f7ff3c"
+}
+
+### Validation error: one detail per invalid field
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "a!",
+  "email": "nope",
+  "password": "short"
+}
+
+### Exchange the refresh cookie for a new access token (and a new cookie)
+POST {{api}}/auth/refresh
+
+### Create a room for four tanks
+# @name room
+POST {{api}}/rooms
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "game": "battle",
+  "maxPlayers": 4
+}
+
+### Look at the room
+GET {{api}}/rooms/{{room.response.body.code}}
+Authorization: Bearer {{token}}
+
+### Join it (the host asking again gets a fresh ticket)
+POST {{api}}/rooms/{{room.response.body.code}}/join
+Authorization: Bearer {{token}}
+
+### A room that does not exist: 404 ROOM_NOT_FOUND
+POST {{api}}/rooms/ZZZZZZ/join
+Authorization: Bearer {{token}}
+
+### Leaderboard (public)
+GET {{api}}/leaderboard?limit=10
+
+### Match history (yours)
+GET {{api}}/matches
+Authorization: Bearer {{token}}
+
+### Log out: revokes the refresh token and clears the cookie
+POST {{api}}/auth/logout

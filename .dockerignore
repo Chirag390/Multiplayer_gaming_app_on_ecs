@@ -1,0 +1,20 @@
+# Keeps the Docker build context small and keeps secrets and local state out of images.
+# Every Dockerfile in this repository builds from the repository root.
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+**/*.tsbuildinfo
+.git
+.github
+**/.env
+**/.env.*
+!**/.env.example
+infra
+ci
+docs
+monitoring
+scripts
+**/*.log
+.idea
+.vscode
