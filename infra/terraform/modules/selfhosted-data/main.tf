@@ -231,7 +231,7 @@ resource "aws_iam_role_policy_attachment" "dlm" {
 }
 
 resource "aws_dlm_lifecycle_policy" "daily" {
-  description        = "${var.name} data volume, daily"
+  description        = "${var.name} data volume daily snapshots" # DLM allows only letters, digits, spaces, _ and -
   execution_role_arn = aws_iam_role.dlm.arn
   state              = "ENABLED"
 

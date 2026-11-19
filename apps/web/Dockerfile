@@ -20,7 +20,12 @@ ENV VITE_USE_MOCK_API=false \
 RUN npm run build --workspace @neon-arena/web
 
 # nginx-unprivileged runs as user 101 and listens on 8080, so no root and no privileged port.
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+# stable-alpine follows the current stable Nginx on the current Alpine; apk upgrade then pulls
+# every security fix published since the base image was built, so the Trivy gate passes.
+FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

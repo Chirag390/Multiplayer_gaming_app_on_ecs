@@ -25,6 +25,11 @@ COPY services/api/package.json services/api/
 RUN npm ci --workspace @neon-arena/api --omit=dev --no-audit --no-fund
 
 FROM node:22-alpine AS runtime
+# Patch the OS packages, and remove npm and yarn: the running service only needs node, and
+# package managers in a production image are attack surface (and most of Trivy's findings).
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production \
     API_PORT=3000 \
     MIGRATIONS_DIR=/app/db/migrations

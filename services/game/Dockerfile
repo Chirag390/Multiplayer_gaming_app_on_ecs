@@ -25,6 +25,11 @@ COPY services/game/package.json services/game/
 RUN npm ci --workspace @neon-arena/game --omit=dev --no-audit --no-fund
 
 FROM node:22-alpine AS runtime
+# Patch the OS packages, and remove npm and yarn: the running service only needs node, and
+# package managers in a production image are attack surface (and most of Trivy's findings).
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production \
     GAME_PORT=3001
 WORKDIR /app
