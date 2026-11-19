@@ -11,7 +11,9 @@ fi
 
 out="web-dist"
 rm -rf "$out"
-container="$(docker create "$image")"
+# The image has no program to run (it is only files), so docker create is given a placeholder
+# command. The container is never started; it only lets docker cp read the files.
+container="$(docker create "$image" files-only)"
 docker cp "$container:/usr/share/nginx/html" "$out"
 docker rm "$container" >/dev/null
 
