@@ -104,20 +104,11 @@ The code path is the same with one task: the "relay" to a room this task owns is
 
 If an owner dies, its rooms die with it; players see "connection lost" and return to the dashboard. Moving a live room to another task is out of scope for v1.
 
-## 9. The race over the same protocol
+## 9. One game on the protocol
 
-A race room uses the same connection, the same handshake, the same room events and the same input message as a battle room. Only the simulation behind it and the contents of the snapshot differ.
+There was a second game, a circuit race, sharing this protocol (ADR 0009). It was removed by ADR 0014: `race.ts`, the race session, the race scene, the race events and snapshot types are gone. The `game` field stays on rooms, tickets and stored matches with `battle` as its only accepted value, so a second mode could return without changing the contract. The API rejects `"game": "race"` with a validation error.
 
-| Aspect | Battle | Race |
-|--------|--------|------|
-| Input message | `player:input`: up, down, left, right, aim, fire | The same message: up = accelerate, down = brake, left and right = steer. `aim` and `fire` are ignored |
-| Simulation | `stepWorld()` in `sim.ts` | `stepRace()` in `race.ts`, same 30 ticks per second |
-| Snapshot | players and projectiles | cars: id, x, y, heading, speed, lap, nextGate, finished, lastSeq |
-| Discrete events | `player:hit`, `player:eliminated`, `player:respawned`, `score:update` | `race:lap` (id, lap, lapMs), `race:finished` (id, place, timeMs) |
-| End | `match:end` with reason `timer` | `match:end` with reason `finished` |
-| What the server refuses to trust | Position, hits, fire rate | Position, speed, lap count. Speed is capped in the simulation, and a lap counts only when every timing gate was crossed in order |
-
-One input format for both games means one validation schema, one rate limit and one code path on the server. The game type comes from the room, never from the client's messages.
+Everything the server refuses to trust still holds for the battle: position, hits and fire rate are decided in `stepWorld()`, never read from the client.
 
 ## 10. Shutdown and deployments
 

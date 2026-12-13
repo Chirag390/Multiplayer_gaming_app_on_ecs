@@ -16,3 +16,15 @@ variable "force_destroy" {
   type        = bool
   default     = false
 }
+
+variable "aliases" {
+  description = "Custom domain names for the distribution, e.g. [\"game.example.com\"]. Empty: only the cloudfront.net name"
+  type        = list(string)
+  default     = []
+}
+
+variable "certificate_arn" {
+  description = "ACM certificate in us-east-1 covering every alias. Empty: the default *.cloudfront.net certificate"
+  type        = string
+  default     = ""
+}

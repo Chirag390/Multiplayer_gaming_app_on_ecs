@@ -91,7 +91,7 @@ Content-Type: application/json
 | GET | `/matches?limit=20&cursor=...` | Yes | The caller's matches, newest first, cursor-paginated |
 | GET | `/matches/:id` | Yes | One match with every player's result |
 
-Every match carries `game`. Each player result has eliminations, deaths, score and placement; a race result also has `finishTimeMs` (null if the car did not finish) and `bestLapMs`.
+Every match carries `game`, which is `battle` for every match played now (a database from the earlier two-game version may still hold `race` rows, kept readable in history per ADR 0014). Each player result has eliminations, deaths, score and placement.
 
 ### Leaderboard
 
@@ -105,7 +105,7 @@ Served from the Redis sorted set, with usernames filled in from PostgreSQL. If t
 
 | Method | Path | Auth | Body | Success |
 |--------|------|------|------|---------|
-| POST | `/rooms` | Yes | game (`battle` or `race`, default `battle`), maxPlayers (2 to 8, default 8) | 201: code, game, maxPlayers, isHost, roomTicket |
+| POST | `/rooms` | Yes | game (`battle`, the only value accepted; anything else is a validation error), maxPlayers (2 to 8, default 8) | 201: code, game, maxPlayers, isHost, roomTicket |
 | POST | `/rooms/:code/join` | Yes | - | 200: code, game, maxPlayers, isHost, roomTicket |
 | GET | `/rooms/:code` | Yes | - | 200: code, game, status, playerCount, maxPlayers, hostId |
 

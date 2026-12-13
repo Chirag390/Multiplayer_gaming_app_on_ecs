@@ -28,6 +28,7 @@ src/
 ├── app.ts            Builds the Express app; middleware order is documented here
 ├── config.ts         Environment variables, validated at start-up
 ├── logger.ts         pino: JSON logs to stdout
+├── metrics.ts        Prometheus registry: request count and latency by route (GET /metrics)
 ├── errors.ts         AppError and the error constructors
 ├── http/
 │   └── middleware.ts Request ids, authentication, rate limiting, validation, error handler

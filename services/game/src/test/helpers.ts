@@ -5,6 +5,7 @@ import { pino } from 'pino';
 import { io, type Socket } from 'socket.io-client';
 import { localCluster, type Cluster } from '../cluster';
 import { loadConfig } from '../config';
+import { createGameMetrics, type GameMetrics } from '../metrics';
 import type { MatchResult } from '../results';
 import { createGameServer, type GameServer, type GameServerDeps } from '../server';
 import { createTokenVerifier } from '../tokens';
@@ -46,6 +47,7 @@ export interface Harness {
 export interface ClusterOptions {
   cluster?: Cluster;
   adapter?: GameServerDeps['adapter'];
+  metrics?: GameMetrics;
 }
 
 export async function startServer(env: Record<string, string> = {}, options: ClusterOptions = {}): Promise<Harness> {
@@ -58,6 +60,7 @@ export async function startServer(env: Record<string, string> = {}, options: Clu
     MATCH_COUNTDOWN_SECONDS: '0',
     ...env,
   });
+  const metrics = options.metrics ?? createGameMetrics();
   const server = createGameServer({
     config,
     logger: pino({ level: 'silent' }),
@@ -65,7 +68,9 @@ export async function startServer(env: Record<string, string> = {}, options: Clu
     results: { record: async (result) => void recorded.push(result) },
     cluster: options.cluster ?? localCluster(),
     adapter: options.adapter,
+    metrics,
   });
+  metrics.bind(server.stats);
   await new Promise<void>((resolve) => server.httpServer.listen(0, resolve));
   const url = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
   const sockets: Socket[] = [];

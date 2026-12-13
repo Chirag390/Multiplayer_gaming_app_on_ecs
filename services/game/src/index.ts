@@ -5,6 +5,7 @@ import { localCluster, redisCluster, type Cluster } from './cluster';
 import { ConfigError, loadConfig, type GameConfig } from './config';
 import { connectRedis, createPool } from './db';
 import { createLogger } from './logger';
+import { createGameMetrics } from './metrics';
 import { logResultsSink, postgresResultsSink, type ResultsSink } from './results';
 import { createGameServer, type GameServerDeps } from './server';
 import { createTokenVerifier } from './tokens';
@@ -52,6 +53,7 @@ async function main(): Promise<void> {
     results = logResultsSink(logger);
   }
 
+  const metrics = createGameMetrics();
   const server = createGameServer({
     config,
     logger,
@@ -60,7 +62,9 @@ async function main(): Promise<void> {
     cluster,
     adapter,
     health,
+    metrics,
   });
+  metrics.bind(server.stats);
 
   server.httpServer.listen(config.port, () => {
     logger.info({ port: config.port, env: config.env, instance: config.instanceId, dataStore: config.dataStore }, 'game server listening');

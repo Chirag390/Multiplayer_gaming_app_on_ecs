@@ -17,6 +17,14 @@ const envSchema = z.object({
   INSTANCE_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).optional()),
   MATCH_DURATION_SECONDS: z.coerce.number().int().min(1).max(3600).default(GAME.MATCH_DURATION_SECONDS),
   MATCH_COUNTDOWN_SECONDS: z.coerce.number().int().min(0).max(30).default(GAME.MATCH_COUNTDOWN_SECONDS),
+  /**
+   * The simulation runs at a fixed 30 Hz (TICK_MS comes from the shared package and
+   * the browser predicts with the same step), so GAME_TICK_RATE is accepted for the
+   * record but must equal the compiled constant. The snapshot rate is a real knob:
+   * it only changes how often the server broadcasts.
+   */
+  GAME_TICK_RATE: z.coerce.number().int().min(1).max(120).default(GAME.TICK_RATE),
+  GAME_SNAPSHOT_RATE: z.coerce.number().int().min(1).max(60).default(GAME.SNAPSHOT_RATE),
 });
 
 export interface GameConfig {
@@ -36,6 +44,7 @@ export interface GameConfig {
   instanceId: string;
   matchDurationSeconds: number;
   countdownSeconds: number;
+  snapshotRate: number;
 }
 
 // The same development defaults as services/api/src/config.ts. Both must match for tokens to verify.
@@ -66,6 +75,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GameConfig {
   } else if (secret !== '' && secret.length < MIN_SECRET_LENGTH) {
     problems.push(`JWT_ACCESS_SECRET: must be at least ${MIN_SECRET_LENGTH} characters`);
   }
+  if (values.GAME_TICK_RATE !== GAME.TICK_RATE) {
+    problems.push(`GAME_TICK_RATE: the simulation is compiled at ${GAME.TICK_RATE} Hz and cannot run at ${values.GAME_TICK_RATE}`);
+  }
+  if (values.GAME_SNAPSHOT_RATE > GAME.TICK_RATE) {
+    problems.push(`GAME_SNAPSHOT_RATE: ${values.GAME_SNAPSHOT_RATE} exceeds the ${GAME.TICK_RATE} Hz simulation rate; more than one snapshot per tick is not possible`);
+  }
   const databaseUrl = values.DATABASE_URL?.trim() ?? '';
   const redisUrl = values.REDIS_URL?.trim() ?? '';
   if (production) {
@@ -87,5 +102,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GameConfig {
     instanceId: values.INSTANCE_ID ?? `${hostname().replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 40)}-${randomBytes(3).toString('hex')}`,
     matchDurationSeconds: values.MATCH_DURATION_SECONDS,
     countdownSeconds: values.MATCH_COUNTDOWN_SECONDS,
+    snapshotRate: values.GAME_SNAPSHOT_RATE,
   };
 }

@@ -21,6 +21,7 @@ import type { Logger } from 'pino';
 import { Server, type ServerOptions, type Socket } from 'socket.io';
 import type { Cluster, RoomCommand } from './cluster';
 import type { GameConfig } from './config';
+import type { GameMetrics } from './metrics';
 import type { ResultsSink } from './results';
 import { createSession, type GameSession } from './session';
 import type { AccessClaims, TokenVerifier } from './tokens';
@@ -42,6 +43,8 @@ export interface GameServerDeps {
   adapter?: ServerOptions['adapter'];
   /** Dependency checks for /ready (Redis, PostgreSQL). */
   health?: () => Promise<DependencyHealth[]>;
+  /** Prometheus metrics; omitted in tests that only need the socket behaviour. */
+  metrics?: GameMetrics;
 }
 
 interface Member extends RoomPlayer {
@@ -87,7 +90,7 @@ export interface GameServer {
   close(): Promise<void>;
 }
 
-export function createGameServer({ config, logger, tokens, results, cluster, adapter, health }: GameServerDeps): GameServer {
+export function createGameServer({ config, logger, tokens, results, cluster, adapter, health, metrics }: GameServerDeps): GameServer {
   /** Rooms this instance owns and simulates. Players of these rooms may be connected to any instance. */
   const rooms = new Map<string, Room>();
   let lastTickMs = 0;
@@ -105,6 +108,16 @@ export function createGameServer({ config, logger, tokens, results, cluster, ada
         res
           .writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' })
           .end(JSON.stringify({ status: draining ? 'draining' : ready ? 'ready' : 'not_ready', instance: cluster.instanceId, dependencies, ...stats() }));
+      })();
+    } else if (req.url === '/metrics') {
+      // Scraped by Prometheus (Phase 11). Operational only, like /health: no auth, no game data.
+      void (async () => {
+        if (!metrics) {
+          res.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'metrics are not enabled' }));
+          return;
+        }
+        const body = await metrics.registry.metrics();
+        res.writeHead(200, { 'Content-Type': metrics.registry.contentType }).end(body);
       })();
     } else {
       res.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'not found' }));
@@ -231,6 +244,7 @@ export function createGameServer({ config, logger, tokens, results, cluster, ada
       endedReason: reason,
       players: finished.players,
     });
+    metrics?.matchRecorded();
   }
 
   /*
@@ -458,18 +472,34 @@ export function createGameServer({ config, logger, tokens, results, cluster, ada
     while (accumulator >= TICK_MS) {
       accumulator -= TICK_MS;
       const started = performance.now();
+      // One pacing decision per tick, shared by every room playing on this instance.
+      const sendSnapshot = snapshotDue();
       for (const room of rooms.values()) {
         const session = room.session;
         if (room.status !== 'playing' || !session) continue;
         for (const event of session.step()) io.to(room.code).emit(event.name, event.payload);
-        // Two snapshots for every three ticks: 20 per second. "volatile" lets a slow client
-        // skip a snapshot instead of receiving a growing queue of stale ones.
-        if (session.tick % 3 !== 0) io.to(room.code).volatile.emit(SERVER_EVENTS.STATE_SNAPSHOT, session.snapshot());
+        // "volatile" lets a slow client skip a snapshot instead of receiving a growing
+        // queue of stale ones.
+        if (sendSnapshot) io.to(room.code).volatile.emit(SERVER_EVENTS.STATE_SNAPSHOT, session.snapshot());
         if (session.isOver()) void endMatch(room, 'timer');
       }
       lastTickMs = performance.now() - started;
+      metrics?.observeTick(lastTickMs);
     }
   }, 8);
+
+  /*
+    Snapshot pacing. The simulation runs at 30 Hz; snapshots go out at the configured
+    rate (20 Hz by default = two of every three ticks). A fractional accumulator spreads
+    them evenly instead of in bursts, so a slow client sees a steady stream.
+  */
+  let snapshotAccumulator = 0;
+  function snapshotDue(): boolean {
+    snapshotAccumulator += config.snapshotRate;
+    if (snapshotAccumulator < GAME.TICK_RATE) return false;
+    snapshotAccumulator -= GAME.TICK_RATE;
+    return true;
+  }
 
   function stats() {
     let playing = 0;

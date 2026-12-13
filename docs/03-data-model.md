@@ -43,13 +43,13 @@ erDiagram
 | Column | Type | Notes |
 |--------|------|-------|
 | id | uuid | primary key: the game server's own match id, so a retried write is stored once |
-| game | text | 'battle' or 'race', check constraint |
+| game | text | 'battle' for every new row. The check still allows 'race' so old rows stay readable; the race game itself was removed (ADR 0014) |
 | room_code | text | 6 chars |
 | started_at | timestamptz | |
 | ended_at | timestamptz | |
 | duration_seconds | integer | |
 | winner_user_id | uuid | references users(id), null if nobody scored |
-| ended_reason | text | 'timer' (battle clock), 'finished' (race complete), 'server_shutdown', 'abandoned' |
+| ended_reason | text | 'timer' (battle clock), 'server_shutdown', 'abandoned'. 'finished' belonged to the removed race game |
 | player_count | integer | |
 
 ### match_players
@@ -64,8 +64,8 @@ erDiagram
 | deaths | integer | |
 | score | integer | |
 | placement | integer | 1 = winner |
-| finish_time_ms | integer | Race only: time from the green light to the line. Null in a battle, and for a car that did not finish |
-| best_lap_ms | integer | Race only. Null in a battle |
+| finish_time_ms | integer | Kept from the removed race game; always null for new rows (ADR 0014) |
+| best_lap_ms | integer | Kept from the removed race game; always null for new rows (ADR 0014) |
 | | | primary key (match_id, user_id) |
 
 ### refresh_tokens

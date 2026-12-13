@@ -29,6 +29,7 @@ src/
 ├── db.ts         PostgreSQL pool and Redis connections
 ├── config.ts     Environment variables, validated at start-up
 ├── logger.ts     pino: JSON logs to stdout
+├── metrics.ts    Prometheus registry: tick duration, matches, rooms, sockets (GET /metrics)
 └── test/         Integration tests and helpers
 ```
 
@@ -48,6 +49,8 @@ Copy `.env.example` to `.env`. In development nothing needs setting.
 | `INSTANCE_ID` | host name + random suffix | This process's name in Redis. Set it only to tell local processes apart |
 | `MATCH_DURATION_SECONDS` | `180` | Shorten while developing |
 | `MATCH_COUNTDOWN_SECONDS` | `5` | |
+| `GAME_TICK_RATE` | `30` | Must equal 30: the browser predicts with the same compiled step |
+| `GAME_SNAPSHOT_RATE` | `20` | Snapshots per second, at most the tick rate |
 
 ## What it trusts
 

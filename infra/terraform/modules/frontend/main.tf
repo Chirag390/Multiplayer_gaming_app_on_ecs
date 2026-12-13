@@ -77,6 +77,7 @@ resource "aws_cloudfront_distribution" "this" {
   default_root_object = "index.html"
   price_class         = "PriceClass_200" # includes India
   http_version        = "http2and3"
+  aliases             = var.aliases
 
   origin {
     origin_id                = "site"
@@ -145,8 +146,13 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
+  # Without a custom domain: CloudFront's own *.cloudfront.net certificate.
+  # With one: the ACM certificate, served by SNI, TLS 1.2 or newer only.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.certificate_arn == ""
+    acm_certificate_arn            = var.certificate_arn == "" ? null : var.certificate_arn
+    ssl_support_method             = var.certificate_arn == "" ? null : "sni-only"
+    minimum_protocol_version       = var.certificate_arn == "" ? "TLSv1" : "TLSv1.2_2021"
   }
 }
 

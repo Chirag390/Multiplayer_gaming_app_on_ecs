@@ -58,7 +58,7 @@ flowchart LR
 ### services/game (application, stateful per room)
 
 - Authenticates the socket handshake with the access token, then admits the player to a room with the room ticket.
-- Runs one simulation loop per active room at 30 ticks per second, using the simulation for that room's game. Battle: apply inputs, move players and projectiles, resolve collisions, apply damage, handle eliminations and respawns. Race: apply pedals and steering, move cars, check timing gates, count laps, record finishers.
+- Runs one simulation loop per active room at 30 ticks per second, applying inputs, moving players and projectiles, resolving collisions and pickups, applying damage, handling eliminations and respawns. A room hosts the battle, the only game since the race was removed (ADR 0014).
 - Broadcasts snapshots at 20 per second and discrete events as they happen.
 - At match end, writes the match and per-player results to PostgreSQL in one transaction and invalidates the leaderboard cache.
 - Keeps room status and seats current in Redis so the API can answer "does this room exist, is it full, is it in a match".
@@ -207,7 +207,8 @@ Full reasoning is in `docs/adr/`. The short version:
 | 0011 | Terraform owns the infrastructure, the pipeline owns the running image; deploy settings live in SSM | `terraform apply` never rolls back a deployment, and Jenkins needs no environment IDs |
 | 0012 | Prod promotes tested images and deploys blue-green with CodeDeploy; dev stays rolling | No untested artefact in prod; live matches survive game deployments; instant switch back |
 | 0013 | `data_store = ec2` runs PostgreSQL and Redis on one EC2 for accounts without RDS/ElastiCache; every deploy backs up the database before migrating | Learner accounts can complete the project; a bad migration can be undone |
-| 0009 | Two games (battle, race) on one platform | A second workload with no new service, table or pipeline; both games deploy and roll back together |
+| 0009 | (Superseded by 0014) Two games (battle, race) on one platform | The race was removed; one game is made properly good instead |
+| 0014 | One game: the tank battle | Race simulation, scene, events and types removed; the `game` field stays for a future mode |
 
 ## 8. Failure behaviour (what happens when things break)
 

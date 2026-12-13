@@ -132,3 +132,48 @@ describe('mock backend', () => {
     await expect(api.updateMe({ avatarColor: 'red' })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 });
+
+describe('the whole first session, end to end', () => {
+  it('registers, creates a room, joins it, plays a match and lands on the leaderboard', async () => {
+    const { api } = setup();
+
+    // Register and land on the dashboard with a session.
+    const { user } = await api.register(ACCOUNT);
+    expect((await api.getMe()).username).toBe('vex');
+
+    // Create a room, then join it the way a second player would.
+    const room = await api.createRoom(2, 'battle');
+    // The alphabet has no 0/O or 1/I, so a code can be read aloud without confusion.
+    expect(room.code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+    const info = await api.getRoom(room.code);
+    expect(info).toMatchObject({ code: room.code, game: 'battle', maxPlayers: 2, status: 'lobby' });
+
+    // The practice match plays out in the browser and its result is stored.
+    await api.recordLocalMatch!({
+      game: 'battle',
+      roomCode: room.code,
+      durationSeconds: 180,
+      players: [
+        { userId: user.id, displayName: user.displayName, avatarColor: user.avatarColor, eliminations: 5, deaths: 1, score: 500, placement: 1, isBot: false },
+        { userId: 'bot-pixel', displayName: 'Pixel', avatarColor: '#ff3d9a', eliminations: 1, deaths: 5, score: 100, placement: 2, isBot: true },
+      ],
+    });
+
+    // History, stats and the leaderboard all reflect the match.
+    const history = await api.listMatches();
+    expect(history.items).toHaveLength(1);
+    expect(history.items[0]).toMatchObject({ roomCode: room.code, me: { score: 500, placement: 1 } });
+
+    const stats = await api.getStats(user.id);
+    expect(stats).toMatchObject({ matchesPlayed: 1, wins: 1, totalScore: 500 });
+
+    const board = await api.getLeaderboard();
+    const entry = board.items.find((entry) => entry.userId === user.id);
+    // Bots seed the board with lifetime stats, so a first match does not reach rank 1.
+    // What the flow guarantees: the player is on the board with the score they earned,
+    // ranked by total score.
+    expect(entry).toMatchObject({ totalScore: 500, matchesPlayed: 1 });
+    expect(entry!.rank).toBe(board.items.findIndex((e) => e.userId === user.id) + 1);
+    expect(board.items.map((e) => e.totalScore)).toEqual([...board.items.map((e) => e.totalScore)].sort((a, b) => b - a));
+  });
+});

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { ApiMetrics } from '../metrics';
 import type { Deps } from './deps';
 
 /**
@@ -11,7 +12,7 @@ import type { Deps } from './deps';
  * /ready   Readiness: "can this process do useful work right now?" It checks the
  *          dependencies. Used by people and by the pipeline's post-deploy verification.
  */
-export function opsRoutes({ repos }: Deps): Router {
+export function opsRoutes({ repos }: Deps, metrics?: ApiMetrics): Router {
   const router = Router();
   const startedAt = Date.now();
 
@@ -28,6 +29,21 @@ export function opsRoutes({ repos }: Deps): Router {
     }
     const ready = dependencies.every((d) => d.ok);
     res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready', dependencies });
+  });
+
+  /**
+   * Prometheus scrape target (Phase 11). Before body parsing and auth, like the
+   * health checks: a scrape must never be rate limited or need a token.
+   */
+  router.get('/metrics', async (_req, res) => {
+    if (!metrics) {
+      res.status(404).json({ error: 'metrics are not enabled' });
+      return;
+    }
+    res
+      .status(200)
+      .set('Content-Type', metrics.registry.contentType)
+      .send(await metrics.registry.metrics());
   });
 
   return router;

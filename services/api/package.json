@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@neon-arena/shared": "*",
+    "@prometheus-io/client": "^0.16.1",
     "argon2": "^0.45.2",
     "express": "^5.3.0",
     "helmet": "^8.3.0",

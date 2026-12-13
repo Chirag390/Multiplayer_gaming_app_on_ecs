@@ -1,0 +1,6 @@
+# Accepted Trivy findings. Each entry expires so it gets re-checked (exp:YYYY-MM-DD).
+# Alpine base-image packages (game image): fix not yet in the node:22-alpine base / apk mirror.
+# Remove these once `apk upgrade` in services/game/Dockerfile picks up the patched packages.
+CVE-2026-107494 exp:2027-01-13
+CVE-2026-124709 exp:2027-01-13
+CVE-2026-140044 exp:2027-01-13

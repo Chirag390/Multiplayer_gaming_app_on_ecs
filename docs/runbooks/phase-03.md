@@ -3,7 +3,8 @@
 > Updated after Phase 4. If you are running Phases 3 and 4 together, use the commands in `phase-04.md`; the explanations here still apply. What changed since this was written:
 > - The development-only endpoint `POST /api/v1/dev/matches` and its `DEV_ACCEPT_CLIENT_RESULTS` switch are gone. The game server now stores results through `/internal/matches`.
 > - In development the API uses a built-in signing secret shared with the game service, so sessions survive an API restart. Accounts still do not, until Phase 5.
-> - Test counts are now 19 (web), 33 (shared), 51 (api), 14 (game).
+> - Test counts are now 19 (web), 27 (shared), 58 (api), 22 (game).
+> - Updated by ADR 0014: `POST /rooms` accepts `game: "battle"` only. The example below sends `race` and gets a validation error today; use `{"game":"battle","maxPlayers":4}`.
 
 ## 1. Objective
 

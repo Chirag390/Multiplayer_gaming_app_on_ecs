@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { authenticate, cors, errorHandler, notFound, rateLimit, requestIdFor } from './http/middleware';
+import { createApiMetrics } from './metrics';
 import { authRoutes } from './routes/auth';
 import type { Deps } from './routes/deps';
 import { leaderboardRoutes } from './routes/leaderboard';
@@ -46,8 +47,10 @@ export function createApp(deps: Deps): Express {
 
   if (config.corsOrigin) app.use(cors(config.corsOrigin));
 
-  // 3. Health checks sit before body parsing, authentication and rate limiting, so they stay cheap.
-  app.use(opsRoutes(deps));
+  // 3. Health and metrics sit before body parsing, authentication and rate limiting, so they stay cheap.
+  const metrics = deps.metrics ?? createApiMetrics();
+  app.use(metrics.middleware);
+  app.use(opsRoutes(deps, metrics));
 
   // 4. The API itself. A small body limit: nothing this API accepts is larger than a few hundred bytes.
   const api = express.Router();

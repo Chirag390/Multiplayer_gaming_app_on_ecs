@@ -1,6 +1,7 @@
 # Phase 4 Runbook - Multiplayer Game Server
 
 > Updated by Phase 5: the internal results endpoint and `INTERNAL_API_TOKEN` described below no longer exist. The game server now writes results to PostgreSQL itself. This runbook is kept as the record of Phase 4; to run the project today, follow `docs/runbooks/phase-05.md`.
+> Updated by ADR 0014: the race game was removed. Steps mentioning race rooms, `race.ts` or `RACE_LAPS` are the record of the phase; the game today is the battle only.
 
 ## 1. Objective
 

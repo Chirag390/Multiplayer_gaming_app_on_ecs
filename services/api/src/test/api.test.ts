@@ -26,6 +26,19 @@ describe('operations', () => {
   });
 });
 
+describe('metrics', () => {
+  it('serves Prometheus text on /metrics and counts requests', async () => {
+    const { app } = await makeApp();
+    await request(app).get('/api/v1/leaderboard').expect(200);
+
+    const response = await request(app).get('/metrics').expect(200);
+    expect(response.headers['content-type']).toContain('text/plain');
+    expect(response.text).toContain('api_requests_total');
+    expect(response.text).toContain('api_request_duration_ms');
+    expect(response.text).toMatch(/api_requests_total\{[^}]*route="\/api\/v1\/leaderboard"[^}]*\} 1/);
+  });
+});
+
 describe('every response', () => {
   it('carries security headers and does not advertise Express', async () => {
     const { app } = await makeApp();

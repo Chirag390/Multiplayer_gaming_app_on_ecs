@@ -12,7 +12,7 @@ Twelve phases. Each one ends with something you can run and prove, and each one 
 
 ## Phase 2 - Frontend development
 
-- Deliverables: `apps/web` with Vite, React, TypeScript, Tailwind; neon design system (colors, glow, buttons, cards, inputs); every screen from the product design with routing and form validation; API client with token refresh; mocked data layer so every screen works before the backend exists; `packages/shared` with the contract types, validation schemas and the game simulation; both games (Battle and Race) playable as practice games against bots, so gameplay can be tried before the server exists.
+- Deliverables: `apps/web` with Vite, React, TypeScript, Tailwind; neon design system (colors, glow, buttons, cards, inputs); every screen from the product design with routing and form validation; API client with token refresh; mocked data layer so every screen works before the backend exists; `packages/shared` with the contract types, validation schemas and the game simulation; the battle playable as a practice game against bots, so gameplay can be tried before the server exists. (This phase originally also built a second game, Race; ADR 0014 later removed it.)
 - You run: `npm install`, `npm run dev`, `npm run build`, `npm run lint`, `npm test`.
 - Exit criteria: all screens reachable and responsive at 360 px and 1440 px; production build succeeds; no TypeScript errors.
 - You learn: what a static frontend build actually is (the thing that later goes to S3), and build-time versus run-time configuration.
@@ -26,9 +26,9 @@ Twelve phases. Each one ends with something you can run and prove, and each one 
 
 ## Phase 4 - Multiplayer game implementation
 
-- Deliverables: `services/game` with Socket.IO; handshake auth; rooms and lobby; one fixed-timestep loop per room running the room's game, the battle simulation or the race simulation from `packages/shared`; countdown, end of game, results, rematch; both Phaser scenes switched from the local driver to server snapshots, with prediction and interpolation; simulation unit tests.
+- Deliverables: `services/game` with Socket.IO; handshake auth; rooms and lobby; one fixed-timestep loop per room running the battle simulation from `packages/shared`; countdown, end of game, results, rematch; the Phaser scene switched from the local driver to server snapshots, with prediction and interpolation; simulation unit tests.
 - You run: two or more browser windows against a local game server and play a full match.
-- Exit criteria: a complete battle and a complete race from lobby to results to rematch with 2+ players; a tampered client cannot move faster, fire faster or skip laps; tick duration under 5 ms locally.
+- Exit criteria: a complete battle from lobby to results to rematch with 2+ players; a tampered client cannot move faster or fire faster; tick duration under 5 ms locally.
 - You learn: how real-time multiplayer works end to end, and why the server must be authoritative.
 
 ## Phase 5 - PostgreSQL and Redis integration

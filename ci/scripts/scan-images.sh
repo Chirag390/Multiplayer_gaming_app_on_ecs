@@ -6,11 +6,15 @@ load_settings
 : "${TRIVY_IMAGE:=aquasec/trivy:latest}"
 : "${TRIVY_FAIL_ON:=CRITICAL}"
 
+# Accepted findings live in .trivyignore at the repo root (mounted into the Trivy container).
+TRIVY_IGNORE="$(cd "$(dirname "$0")/../.." && pwd)/.trivyignore"
+
 trivy() {
   docker run --rm \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v neon-arena-trivy-cache:/root/.cache \
-    "$TRIVY_IMAGE" "$@"
+    -v "$TRIVY_IGNORE:/.trivyignore:ro" \
+    "$TRIVY_IMAGE" "$@" --ignorefile /.trivyignore
 }
 
 status=0

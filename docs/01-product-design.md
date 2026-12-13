@@ -2,9 +2,9 @@
 
 ## 1. What the product is
 
-Neon Arena is a platform for two top-down 2D games, each for 2 to 8 players per room: Battle, an arena shooter, and Race, a circuit race. Players create a room, choose the game, share a 6-character code, and play. The server runs the simulation; browsers send inputs and draw what the server tells them.
+Neon Arena is a real-time multiplayer top-down 2D tank battle for 2 to 8 players per room. Players create a room, share a 6-character code, and play. The server runs the simulation; browsers send inputs and draw what the server tells them. Practice against bots needs no account.
 
-A room hosts one game type for its whole life. Everything outside the game itself is shared: accounts, lobby, room codes, match history, leaderboard.
+The platform originally also hosted a circuit race (ADR 0009). It was removed (ADR 0014) so that one game could be made properly good. The `game` field stays on rooms, tickets and stored matches with `battle` as its only value, so a second mode could return without changing the contract.
 
 ## 2. Game rules: Battle
 
@@ -27,28 +27,20 @@ A room hosts one game type for its whole life. Everything outside the game itsel
 
 Controls: WASD or arrow keys to move, mouse to aim, left click or Space to fire. On touch devices: drag on the left half to move, drag on the right half to aim and fire.
 
-## 2b. Game rules: Race
+## 2b. Power-ups
 
-| Rule | Value | Notes |
-|------|-------|-------|
-| Mode | Circuit race | First across the line after the last lap wins |
-| Players per room | 2 to 8 | Same as Battle |
-| Race length | 5 laps | About 75 to 90 seconds |
-| Pre-race countdown | 5 seconds | Cars are held on the grid |
-| Circuit | One closed loop, 110 units wide, about 3,300 units round | Defined in the shared race file |
-| Start | Two abreast behind the start line | Grid order is join order |
-| Car | Top speed 320 units/s on the track | Same car for every player |
-| Off the track | Top speed drops to 115 units/s | No walls; the grass is the penalty |
-| Contact | Cars are solid | Running into the back of another car slows the car behind |
-| Lap counting | 55 timing gates round the lap, crossed in order | A car that cuts across the infield skips gates and the lap does not count |
-| Finish | Crossing the line after 5 laps | Once the winner is home, everyone else has 20 seconds |
-| Time limit | 180 seconds | The race ends then whatever has happened |
-| Score | 600, 400, 300, 200, 150, 100, 50, 25 by finishing place | A car that does not finish scores 0 |
-| Rematch | Host presses Rematch on the results screen | Same room, same players |
+Four pads sit on the arena map. Each pad always offers the same kind, so players learn the map: the centre bunker guards the spread pad, repair pads sit in the side lanes, shield and rapid fire on the long axis.
 
-Controls: W or up arrow to accelerate, S or down arrow to brake and reverse, A and D or left and right arrows to steer. On touch devices: hold the right half to accelerate or drag down on it to brake, drag left or right on the left half to steer.
+| Pad | Effect | Respawn after taken |
+|-----|--------|---------------------|
+| Repair | Restores 50 HP. Left on the pad by a player already at full health | 10 s |
+| Rapid fire | One shot per 120 ms instead of 250 ms, for 8 s | 15 s |
+| Shield | Absorbs 50 points of damage, or until 12 s pass | 15 s |
+| Spread shot | Every shot fires three shells in a fan, for 8 s | 20 s |
 
-Both games feed one leaderboard, ranked by lifetime score. A battle scores 100 per elimination; a race scores by finishing place.
+Driving over a ready pad takes it. Firing ends spawn protection. Eliminations build a kill streak, shown on the HUD.
+
+The leaderboard is ranked by lifetime score. A battle scores 100 per elimination.
 
 ## 3. Screens
 
@@ -58,10 +50,11 @@ Both games feed one leaderboard, ranked by lifetime score. A battle scores 100 p
 | Register | `/register` | No | Username, email, password |
 | Login | `/login` | No | Email or username + password |
 | Dashboard | `/dashboard` | Yes | Player card, quick stats, Create Room / Join Room, recent matches |
-| Create room | `/rooms/new` | Yes | Choose Battle or Race and max players, creates room and moves to lobby |
+| Create room | `/rooms/new` | Yes | Choose max players, creates room and moves to lobby |
 | Join room | `/rooms/join` | Yes | Enter the 6-character code |
 | Lobby | `/rooms/:code` | Yes | Roster, room code with copy button, host Start button |
-| Play | `/rooms/:code/play` | Yes | Phaser canvas. Battle HUD: timer, HP, live scoreboard, elimination feed. Race HUD: race clock, lap, position, live standings |
+| Play | `/rooms/:code/play` | Yes | Phaser canvas. HUD: timer, HP, shield, active power-ups, live scoreboard, elimination feed, kill streaks |
+| Practice | `/practice` | No | Full battle against bots, no account needed |
 | Results | overlay on Arena | Yes | Winner announcement, final table, Rematch / Leave |
 | Leaderboard | `/leaderboard` | No | Global ranking, paginated |
 | Match history | `/matches` | Yes | The player's past matches, link to match detail |
@@ -92,8 +85,8 @@ Create a room and play:
 
 | Area | Target | How it is checked |
 |------|--------|-------------------|
-| Server simulation | 30 ticks per second, tick time under 5 ms at 8 players | Game service metric `game_tick_duration_ms` |
-| State broadcast | 20 snapshots per second | Config `GAME_SNAPSHOT_RATE` |
+| Server simulation | 30 ticks per second, tick time under 5 ms at 8 players | Game service metric `game_tick_duration_ms`, scraped from `/metrics` |
+| State broadcast | 20 snapshots per second | Config `GAME_SNAPSHOT_RATE`, at most the tick rate |
 | API latency | p95 under 200 ms | ALB target response time, Prometheus histogram |
 | Availability | Survive loss of one Availability Zone for the API | Two AZs, 2+ API tasks in prod |
 | Deployment | Zero downtime for the API; announced drain for the game service | Phase 10 runbook |
@@ -102,4 +95,4 @@ Create a room and play:
 
 ## 6. Out of scope for v1
 
-Kept out deliberately so the project finishes: a third game, matchmaking by skill, friends lists, chat, spectators, rejoining a match after disconnect, multiple arenas or circuits, power-ups, payments. The architecture leaves room for them; none are needed to demonstrate the DevOps lifecycle.
+Kept out deliberately so the project finishes: a second game, matchmaking by skill, friends lists, chat, spectators, rejoining a match after disconnect, multiple arenas, payments. The architecture leaves room for them; none are needed to demonstrate the DevOps lifecycle. (Power-ups were originally out of scope and have since been built; see 2b.)

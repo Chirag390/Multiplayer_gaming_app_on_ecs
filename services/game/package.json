@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@neon-arena/shared": "*",
+    "@prometheus-io/client": "^0.16.1",
     "@socket.io/redis-adapter": "^8.3.0",
     "ioredis": "^6.0.0",
     "jose": "^6.2.17",

@@ -18,7 +18,7 @@ The game is the workload. The engineering around it is the point. The circuit ra
 | 8 | ECR and ECS deployment | Written - first deploy through the pipeline |
 | 9 | Jenkins CI/CD pipeline | Written - run on your Jenkins |
 | 10 | Production deployment strategies | Written - apply after the dev demo |
-| 11 | Monitoring and observability | Not started |
+| 11 | Monitoring and observability | In progress - `/metrics` in both services; dashboards and alarms next |
 | 12 | Security hardening and documentation | Not started |
 
 ## Run it now

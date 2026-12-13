@@ -1,5 +1,7 @@
 # Phase 2 Runbook - Frontend Development
 
+> Updated by ADR 0014. When this phase ran, the project had two games: the battle and a circuit race. The race was later removed everywhere (simulation, scenes, events, types). Steps below that mention Race are kept as the record of the phase; the game today is the battle only, with power-ups, kill streaks and touch controls.
+
 ## 1. Objective
 
 Build the complete presentation tier: every screen, the design system, the API client, and two playable games, a battle and a race. At the end of this phase you can register, create a room, play a full battle or race against bots, see results, and find that game in your history and on the leaderboard, all with no backend running.

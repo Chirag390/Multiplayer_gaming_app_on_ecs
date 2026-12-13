@@ -2,6 +2,7 @@ import type { PublicUser, User } from '@neon-arena/shared';
 import type { Logger } from 'pino';
 import type { RateLimiterAbstract } from 'rate-limiter-flexible';
 import type { Config } from '../config';
+import type { ApiMetrics } from '../metrics';
 import type { Repos, UserRecord } from '../repos/types';
 import type { TokenService } from '../services/tokens';
 
@@ -12,6 +13,8 @@ export interface Deps {
   tokens: TokenService;
   logger: Logger;
   limiters: LimiterFactory;
+  /** Prometheus metrics; the app creates one when a caller does not supply it. */
+  metrics?: ApiMetrics;
 }
 
 /**
