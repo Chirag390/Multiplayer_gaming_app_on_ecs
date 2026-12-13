@@ -172,12 +172,43 @@ module "ecs" {
   depends_on = [module.alb]
 }
 
+# Optional custom domain (see variable "domain_name"). The certificate is requested first; it is
+# attached to CloudFront only after DNS validation has issued it (attach_domain = true).
+resource "aws_acm_certificate" "site" {
+  count             = var.domain_name == "" ? 0 : 1
+  provider          = aws.us_east_1
+  domain_name       = var.domain_name
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Waits until ACM reports the certificate ISSUED (instant when it already is), so CloudFront is
+# never given a certificate it would reject.
+resource "aws_acm_certificate_validation" "site" {
+  count           = var.attach_domain ? 1 : 0
+  provider        = aws.us_east_1
+  certificate_arn = aws_acm_certificate.site[0].arn
+
+  timeouts {
+    create = "15m"
+  }
+}
+
+locals {
+  site_host = var.attach_domain ? var.domain_name : module.frontend.domain_name
+}
+
 module "frontend" {
-  source        = "../../modules/frontend"
-  name          = local.name
-  alb_dns_name  = module.alb.dns_name
-  origin_secret = random_password.origin_secret.result
-  force_destroy = true
+  source          = "../../modules/frontend"
+  name            = local.name
+  alb_dns_name    = module.alb.dns_name
+  origin_secret   = random_password.origin_secret.result
+  force_destroy   = true
+  aliases         = var.attach_domain ? [var.domain_name] : []
+  certificate_arn = var.attach_domain ? aws_acm_certificate_validation.site[0].certificate_arn : ""
 }
 
 module "deployer" {
@@ -203,7 +234,7 @@ module "deployer" {
     web_repo           = module.ecr.repository_urls["web"]
     site_bucket        = module.frontend.bucket_name
     distribution_id    = module.frontend.distribution_id
-    public_url         = "https://${module.frontend.domain_name}"
+    public_url         = "https://${local.site_host}"
     migrate_log_group  = module.cloudwatch.log_group_names["migrate"]
     cpu_architecture   = var.cpu_architecture
     data_store         = var.data_store

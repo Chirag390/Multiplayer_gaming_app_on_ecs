@@ -1,6 +1,27 @@
 output "public_url" {
   description = "The game, once the pipeline has deployed it"
-  value       = "https://${module.frontend.domain_name}"
+  value       = "https://${local.site_host}"
+}
+
+output "cloudfront_domain" {
+  description = "Point your domain here: CNAME (subdomain) or alias (root domain)"
+  value       = module.frontend.domain_name
+}
+
+output "certificate_validation" {
+  description = "Add this record at your DNS provider so ACM can issue the certificate"
+  value = var.domain_name == "" ? null : [
+    for o in aws_acm_certificate.site[0].domain_validation_options : {
+      type  = o.resource_record_type
+      name  = o.resource_record_name
+      value = o.resource_record_value
+    }
+  ]
+}
+
+output "certificate_arn" {
+  description = "Check it with: aws acm describe-certificate --region us-east-1 --certificate-arn <this> --query Certificate.Status"
+  value       = var.domain_name == "" ? null : aws_acm_certificate.site[0].arn
 }
 
 output "jenkins_iam_user" {

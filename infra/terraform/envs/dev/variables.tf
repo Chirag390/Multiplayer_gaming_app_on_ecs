@@ -60,3 +60,25 @@ variable "data_host_instance_type" {
   type        = string
   default     = "t3.small"
 }
+
+variable "domain_name" {
+  description = <<-EOT
+    Optional custom domain for the game, e.g. "game.example.com". Two steps:
+      1. Set domain_name, apply: an ACM certificate is requested. Add the validation record
+         from `terraform output certificate_validation` at your DNS provider.
+      2. When the certificate is ISSUED (aws acm describe-certificate), set attach_domain = true and
+         apply: CloudFront serves the domain. Then point the domain at `cloudfront_domain`.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "attach_domain" {
+  description = "Step 2 of domain_name: attach the issued certificate and the domain to CloudFront"
+  type        = bool
+  default     = false
+  validation {
+    condition     = !var.attach_domain || var.domain_name != ""
+    error_message = "attach_domain = true needs domain_name to be set."
+  }
+}

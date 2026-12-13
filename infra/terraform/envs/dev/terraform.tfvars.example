@@ -8,3 +8,8 @@ cpu_architecture = "X86_64"
 #   "ec2"      one private EC2 instance running both in Docker (used by this project)
 #   "managed"  RDS + ElastiCache (only if the account may create them)
 data_store = "ec2"
+
+# Optional custom domain. Step 1: set domain_name and apply. Step 2: when the certificate is
+# ISSUED, set attach_domain = true and apply. Leave both out to use the cloudfront.net address.
+# domain_name   = "game.example.com"
+# attach_domain = false
